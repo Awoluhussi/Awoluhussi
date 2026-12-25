@@ -77,3 +77,4 @@ http.createServer((req, res) => {
   send(res, 404, { error: 'not found' });
 }).listen(process.env.PORT || 3000);
 newRound();
+require('./bot.js');
