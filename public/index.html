@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="am">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ቢንጎ</title>
+<style>
+body{margin:0;background:#140c29;color:#fff;font-family:'Noto Sans Ethiopic',sans-serif}
+main{max-width:420px;margin:auto;padding:16px}
+h1{color:#ff8a1f;margin:0}
+.top{display:flex;justify-content:space-between;align-items:center}
+#status{margin:12px 0;font-weight:700;color:#f5c451}
+#ball{width:90px;height:90px;border-radius:50%;background:#f5c451;color:#1a1030;display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:800;margin:auto}
+#recent{text-align:center;margin:8px;color:#c9bde8;min-height:20px}
+#picker{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;max-height:260px;overflow:auto}
+button{border:0;border-radius:8px;padding:8px 0;background:#2a1d4d;color:#fff;font:inherit}
+button.on{background:#ff8a1f;color:#1a1030}
+button:disabled{opacity:.4}
+.card{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin:14px 0}
+.card div{height:44px;border-radius:8px;background:#2a1d4d;display:flex;align-items:center;justify-content:center;font-weight:700}
+.card div.head{background:#7cc4ff;color:#1a1030}
+.card div.hit{background:#f5c451;color:#1a1030}
+.card p{grid-column:1/-1;margin:0}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><h1>ቢንጎ</h1><b id="money"></b></div>
+<div id="status"></div>
+<div id="ball">?</div>
+<div id="recent"></div>
+<div id="picker"></div>
+<div id="cards"></div>
+</main>
+<script>
+const WAIT = 30, PRICE = 10, $ = id => document.getElementById(id);
+let money = 20, mine = [], called = [], open = true, left = WAIT, timer;
+
+// ተመሳሳይ ካርድ ቁጥር ሁልጊዜ ተመሳሳይ ቁጥሮች ይሰጣል
+function makeCard(no) {
+  let s = no * 7919;
+  const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const cols = [0,1,2,3,4].map(c => {
+    const pool = Array.from({length:15}, (_, i) => c * 15 + i + 1);
+    return [0,1,2,3,4].map(() => pool.splice(Math.floor(rand() * pool.length), 1)[0]);
+  });
+  const g = [0,1,2,3,4].map(r => cols.map(col => col[r]));
+  g[2][2] = 0; // ነፃ
+  return g;
+}
+const hit = n => n === 0 || called.includes(n);
+function wins(g) {
+  const i = [0,1,2,3,4];
+  const lines = [...g, ...i.map(c => g.map(r => r[c])), i.map(k => g[k][k]), i.map(k => g[k][4-k])];
+  return lines.some(l => l.every(hit));
+}
+function draw() {
+  $('money').textContent = 'ሒሳብ፦ ' + money + ' ብር';
+  [...$('picker').children].forEach((b, i) => {
+    const picked = mine.includes(i + 1);
+    b.className = picked ? 'on' : '';
+    b.disabled = !open || (!picked && (mine.length >= 2 || money < PRICE));
+  });
+  $('picker').style.display = open ? 'grid' : 'none';
+  $('cards').innerHTML = mine.map(no =>
+    '<div class="card"><p>ካርድ ' + no + '</p>' +
+    [...'BINGO'].map(l => '<div class="head">' + l + '</div>').join('') +
+    makeCard(no).flat().map(n => '<div class="' + (hit(n) ? 'hit' : '') + '">' + (n || '★') + '</div>').join('') +
+    '</div>').join('');
+}
+function toggle(no) {
+  if (!open) return;
+  if (mine.includes(no)) { mine = mine.filter(x => x !== no); money += PRICE; }
+  else if (mine.length < 2 && money >= PRICE) { mine.push(no); money -= PRICE; }
+  draw();
+}
+function register() {
+  open = true; mine = []; called = []; left = WAIT;
+  $('ball').textContent = '?'; $('recent').textContent = '';
+  draw();
+  const tick = () => $('status').textContent = 'ካርድ ይምረጡ፤ ምዝገባ በ ' + left + ' ሰከንድ ይዘጋል';
+  tick();
+  timer = setInterval(() => {
+    if (--left > 0) return tick();
+    if (!mine.length) { left = WAIT; return tick(); }
+    clearInterval(timer);
+    play();
+  }, 1000);
+}
+function play() {
+  open = false;
+  $('status').textContent = 'ጨዋታው ተጀምሯል 🔒 ምዝገባ ተዘግቷል';
+  const balls = Array.from({length:75}, (_, i) => i + 1).sort(() => Math.random() - .5);
+  const rivals = [401, 402, 403].map(n => n + Math.floor(Math.random() * 5000));
+  const prize = (mine.length + rivals.length) * PRICE * 0.8;
+  draw();
+  timer = setInterval(() => {
+    const n = balls.pop(), name = x => 'BINGO'[Math.floor((x - 1) / 15)] + x;
+    called.push(n);
+    $('ball').textContent = name(n);
+    $('recent').textContent = called.slice(-6, -1).reverse().map(name).join('  ');
+    draw();
+    const won = mine.find(no => wins(makeCard(no)));
+    const lost = rivals.some(no => wins(makeCard(no)));
+    if (!won && !lost) return;
+    clearInterval(timer);
+    if (won) { money += prize; $('status').textContent = '🎉 ቢንጎ! ካርድ ' + won + ' አሸነፈ፣ ' + prize + ' ብር'; }
+    else $('status').textContent = 'ሌላ ተጫዋች አሸንፏል';
+    draw();
+    setTimeout(register, 6000);
+  }, 2000);
+}
+for (let i = 1; i <= 400; i++) {
+  const b = document.createElement('button');
+  b.textContent = i;
+  b.onclick = () => toggle(i);
+  $('picker').appendChild(b);
+}
+register();
+</script>
+</body>
+</html>
